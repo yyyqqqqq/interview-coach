@@ -1,0 +1,117 @@
+<script setup lang="ts">
+import { reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { Button, Form, FormItem, Input, Select, toast } from 'mini-ui'
+import { generateQuestions } from '../api/deepseek'
+import { sessionRepo } from '../storage/session'
+
+
+const router = useRouter()
+
+// 1. 表单状态
+const form = reactive({
+  role: '前端开发',
+  level: '中级',
+  count: 3,
+})
+
+const customRole = ref('')
+const loading = ref(false)
+
+// 2. 选项
+const roleOptions = [
+  { label: '前端开发', value: '前端开发' },
+  { label: '后端开发', value: '后端开发' },
+  { label: '测试', value: '测试' },
+  { label: '其他（自己填）', value: '__other__' },
+]
+
+const levelOptions = [
+  { label: '初级', value: '初级' },
+  { label: '中级', value: '中级' },
+  { label: '高级', value: '高级' },
+]
+
+const countOptions = [
+  { label: '3 道', value: 3 },
+  { label: '5 道', value: 5 },
+  { label: '8 道', value: 8 },
+]
+
+// 3. 提交
+async function start() {
+  const role = form.role === '__other__' ? customRole.value.trim() : form.role
+
+  if (!role) {
+    toast.error('请填写岗位名称')
+    return
+  }
+
+  loading.value = true
+  try {
+    const questions = await generateQuestions({
+      role,
+      level: form.level,
+      count: form.count,
+    })
+    const id = crypto.randomUUID()
+    sessionRepo.save({
+      id,
+      createdAt: Date.now(),
+      config: { role, level: form.level, count: form.count },
+      questions,
+      answers: new Array(questions.length).fill(''),
+      reviews: [],
+      status: 'ongoing',
+    })
+
+    router.push(`/interview/${id}`)
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : '出题失败')
+  } finally {
+    loading.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="page">
+    <h1>新建面试</h1>
+     <Form :model="form" label-width="90px" style="max-width: 480px">
+      <FormItem label="岗位">
+        <Select v-model="form.role" :options="roleOptions" />
+      </FormItem>
+       <FormItem v-if="form.role === '__other__'" label="岗位名称">
+        <Input v-model="customRole" placeholder="例如：运维 / AI 算法 / 数据分析" />
+      </FormItem>
+      <FormItem label="难度">
+        <Select v-model="form.level" :options="levelOptions" />
+      </FormItem>
+      <FormItem label="题数">
+        <Select v-model="form.count" :options="countOptions" />
+      </FormItem>
+      <Button type="primary" :loading="loading" @click="start">开始面试</Button>
+      </Form>
+      <p v-if="loading" class="hint">AI 正在出题，大约 3-5 秒…</p>
+
+  </div>
+</template>
+
+<style scoped>
+.page {
+  max-width: 720px;
+  padding: 24px;
+}
+
+.page h1 {
+  margin: 0 0 24px;
+  font-size: 22px;
+}
+
+.hint {
+  margin-top: 16px;
+  font-size: 13px;
+  color: #6b7280;
+}
+
+</style>
