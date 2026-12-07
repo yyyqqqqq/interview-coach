@@ -1,3 +1,80 @@
+export type Review = { score: number; comment: string }
+
+export async function reviewAnswer(
+  question: Question,
+  answer: string,
+): Promise<Review> {
+  // 空答案直接给 0 分，省 token
+  if (!answer.trim()) {
+    return { score: 0, comment: '未作答' }
+  }
+
+  const res = await fetch('https://api.deepseek.com/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${import.meta.env.VITE_DEEPSEEK_KEY}`,
+    },
+    body: JSON.stringify({
+      model: 'deepseek-chat',
+      messages: [
+        {
+          role: 'system',
+          content: `你是一位严格的面试官，正在评估候选人的回答。
+
+评分标准：
+- 1-3 分：答错、离题、或几乎没答到点上
+- 4-6 分：答对一部分，但缺关键点
+- 7-8 分：回答完整，有一定深度
+- 9-10 分：完整、准确、有实战细节或权衡思考
+
+严格返回 JSON，不要任何解释文字：
+{ "score": 7, "comment": "一句话点评" }
+
+要求：
+1. score 必须是 1-10 的整数
+2. comment 不超过 40 字
+3. 优先指出遗漏的关键点，不要空泛夸奖
+4. 如果回答离题，score 不超过 3`,
+        },
+        {
+          role: 'user',
+          content: `题目：${question.question}
+
+考察点：${question.points.join('、')}
+
+候选人的回答：${answer}`,
+        },
+      ],
+      response_format: { type: 'json_object' },
+      temperature: 0.3,        // 评分要稳定，别太随机
+    }),
+  })
+
+  if (!res.ok) {
+    const err = await res.text()
+    throw new Error(`点评 API ${res.status}：${err}`)
+  }
+
+  const data = await res.json()
+  const text = data.choices?.[0]?.message?.content ?? ''
+
+  try {
+    const parsed = JSON.parse(text)
+    return {
+      score: Math.max(0, Math.min(10, Number(parsed.score) || 0)),
+      comment: String(parsed.comment ?? '').slice(0, 80),
+    }
+  } catch {
+    throw new Error('点评返回的不是合法 JSON')
+  }
+}
+
+
+
+
+
+
 export type Question = {
   id: number
   question: string

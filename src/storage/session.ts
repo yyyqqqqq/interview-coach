@@ -12,11 +12,11 @@ export type InterviewSession = {
 
 const KEY = 'mini-interview:v1'
 
-function readAll(): Record<string, InterviewSession> {
+function readAll(): Record<string, InterviewSession> {   //定义读取全部会话
   try {
     const raw = localStorage.getItem(KEY)
     if (!raw) return {}
-    return JSON.parse(raw) as Record<string, InterviewSession>
+    return JSON.parse(raw) as Record<string, InterviewSession> //把拿到的 JSON 字符串转成 JS 对象
   } catch {
     return {}
   }

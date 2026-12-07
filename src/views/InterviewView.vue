@@ -1,21 +1,25 @@
 <script setup lang="ts">
 import { computed, ref,onBeforeUnmount } from 'vue'
-import { useRoute } from 'vue-router'
-import { Button } from 'mini-ui'
+import { useRoute, useRouter} from 'vue-router'
+import { Button,toast } from 'mini-ui'
 import { sessionRepo } from '../storage/session'
+import { reviewAnswer } from '../api/deepseek'
 
-const route = useRoute()
+
+const route = useRoute() 
+const router = useRouter()
 const id = route.params.id as string
 
-const session = ref(sessionRepo.get(id))
-const currentIndex = ref(0)
+const session = ref(sessionRepo.get(id)) // 当前面试会话数据
+const currentIndex = ref(0) // 当前题目索引
+const reviewing = ref(false) // 点评中
 
-const total = computed(() => session.value?.questions.length ?? 0)
-const current = computed(() => session.value?.questions[currentIndex.value])
-const progress = computed(() =>
+const total = computed(() => session.value?.questions.length ?? 0) // 总题目数
+const current = computed(() => session.value?.questions[currentIndex.value]) // 当前题目
+const progress = computed(() =>  //当前进度
   total.value ? `${currentIndex.value + 1} / ${total.value}` : '',
 )
-const isLast = computed(() => currentIndex.value >= total.value - 1)
+const isLast = computed(() => currentIndex.value >= total.value - 1) // 是否是最后一题
 
 let saveTimer: number | undefined
 
@@ -42,6 +46,36 @@ function next() {
   persist()
   if (!isLast.value) currentIndex.value++
 }
+async function handleNext() {
+  // 不是最后一题：正常翻页
+  if (!isLast.value) {
+    next()
+    return
+  }
+
+  if (!session.value) return
+
+  reviewing.value = true
+  try {
+    const s = session.value //拿到当前面试会话数据
+
+    const results = await Promise.all(
+      s.questions.map((q, i) => reviewAnswer(q, s.answers[i] ?? '')),
+    )
+
+    s.reviews = results //把所有题目的点评结果存入会话
+    s.status = 'done' //标记本次面试状态：已完成
+    sessionRepo.save(s) //保存会话到本地存储
+
+    router.push(`/report/${id}`) //跳转到报告页面
+  } catch (e) {
+    // 报错提示：点评接口出错
+    toast.error(e instanceof Error ? e.message : '点评失败')
+  } finally {
+    // 点评完成后，关闭加载状态
+    reviewing.value = false
+  }
+}
 
 onBeforeUnmount(() =>{
   clearTimeout(saveTimer)
@@ -67,8 +101,8 @@ onBeforeUnmount(() =>{
       <textarea v-model="answer" rows="8" placeholder="在这里作答…" />
 
       <div class="actions">
-        <Button :disabled="currentIndex === 0" @click="prev()">上一题</Button>
-        <Button type="primary" @click="next()">{{ isLast ? '完成' : '下一题' }}</Button>
+        <Button :disabled="currentIndex === 0 || reviewing" @click="prev()">上一题</Button>
+        <Button type="primary" :loading="reviewing"  @click="handleNext()">{{ reviewing ? '点评中…' : isLast ? '完成并点评' : '下一题' }}</Button>
       </div>
     </template>
     
