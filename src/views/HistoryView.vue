@@ -14,6 +14,7 @@ function avgOf(s: InterviewSession) {
   return Math.round((sum / s.reviews.length) * 10) / 10
 }
 
+
 // 时间格式化
 function formatTime(ts: number) {
   const d = new Date(ts)
