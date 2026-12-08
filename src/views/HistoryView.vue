@@ -1,11 +1,21 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Button } from 'mini-ui'
 import { sessionRepo, type InterviewSession } from '../storage/session'
 
 const router = useRouter()
 
-const sessions = sessionRepo.list()
+const sessions = ref(sessionRepo.list())
+
+//删除报告
+function removeOne(s: InterviewSession){
+  if (!confirm(`删除「${s.config.role} · ${formatTime(s.createdAt)}」这场记录？\n删除后无法恢复。`)) return
+  sessionRepo.remove(s.id)
+  sessions.value = sessionRepo.list()
+  
+}
+
 
 // 平均分 没有点评返回0
 function avgOf(s: InterviewSession) {
@@ -68,6 +78,7 @@ function open(s: InterviewSession) {
           <span class="dot">.</span>
           <span>{{ formatTime(s.createdAt) }}</span>
           <span class="go">{{ s.status === 'done' ? '查看报告 →' : '继续答题 →' }}</span>
+          <span class="del" @click.stop="removeOne(s)">删除</span>
         </div>
       </article>
     </template>
@@ -187,6 +198,14 @@ h1 {
   margin-bottom: 16px;
 }
 
+.del {
+  color: #9ca3af;
+  font-size: 13px;
+}
+
+.del:hover {
+  color: #dc2626;
+}
 
 </style>
 
