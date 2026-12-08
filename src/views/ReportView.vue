@@ -2,6 +2,8 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { sessionRepo } from '../storage/session'
+import { Button } from 'mini-ui'
+
 
 const route = useRoute()
 const router = useRouter()
@@ -56,13 +58,13 @@ function exportJson() {
    <!-- 数据存在 -->
     <div v-else>
       <!-- 顶部总览 -->
-      <header class="header">
+      <header class="head">
         <div class="score-block">
           <div class="score" :style="{ color: gradeOf(avg).color }">{{ avg }}</div>
           <div class="score-label">平均分</div>
         </div>
         <div class="meta">
-          <span class="grade" :style="{ color: gradeOf(avg).color }">{{ gradeOf(avg).label }}</span>
+          <span class="grade" :style="{ background: gradeOf(avg).color }">{{ gradeOf(avg).label }}</span>
           <dl>
             <div><dt>岗位</dt><dd>{{ session.config.role }}</dd></div>
             <div><dt>难度</dt><dd>{{ session.config.level }}</dd></div>
@@ -87,12 +89,111 @@ function exportJson() {
            <h3 class="q">{{ q.question }}</h3>
 
            <!-- 未作答 -->
+          <div class="block">
+            <span class="label">你的回答</span>
+            <p v-if="session.answers[i]" class="text">{{ session.answers[i] }}</p>
+            <p v-else class="text muted">未作答</p>
+          </div>
+          <!-- 点评 -->
+           <div class="block">
+            <span class="label">点评</span>
+             <p v-if="session.reviews[i]" class="text review">{{ session.reviews[i].comment }}</p>
+             <p v-else class="text muted">未点评</p>
+           </div>
+           <!-- 考察点 -->
+            <div class="block points">
+              <span class="label">考察点</span>
+              <span v-for="(p, pi) in q.points" :key="pi" class="point">{{ p }}</span>
+            </div>
+            
         </article>
       </section>
+            <!-- 操作 -->
+             <footer class="actions">
+              <Button type="primary" @click="again">再练一次</Button>
+              <Button @click="exportJson">导出 JSON</Button>
+              <Button @click="goHistory">历史记录</Button>
+             </footer>
     </div>
   </div>
 </template>
 
 <style scoped>
+.page { max-width: 820px; margin: 0 auto; padding: 8px 0 48px; }
+
+/* 顶部卡片 */
+.head {
+  display: flex;
+  gap: 32px;
+  align-items: center;
+  padding: 24px;
+  margin-bottom: 24px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #fafafa;
+}
+
+/* 大号分数 */
+.score-block { min-width: 96px; text-align: center; }
+.score { font-size: 48px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.score-label { margin-top: 6px; font-size: 12px; color: #6b7280; }
+
+/* 等级徽标 */
+.grade {
+  display: inline-block;
+  padding: 2px 10px;
+  margin-bottom: 12px;
+  border-radius: 4px;
+  color: #fff;
+  font-size: 12px;
+}
+
+/* 元信息网格 */
+.meta { flex: 1; }
+.meta dl { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 24px; margin: 0; }
+.meta dl > div { display: flex; gap: 8px; font-size: 13px; }
+.meta dt { color: #9ca3af; white-space: nowrap; }
+.meta dd { margin: 0; color: #374151; }
+
+/* 逐题列表 */
+.list h2 { margin: 0 0 16px; font-size: 16px; font-weight: 600; color: #111827; }
+.item { padding: 20px; margin-bottom: 16px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; }
+
+.item-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 13px; }
+.idx { color: #6b7280; }
+.type { padding: 1px 8px; border-radius: 4px; background: #eff6ff; color: #2563eb; font-size: 12px; }
+.item-score { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.q { margin: 0 0 16px; font-size: 15px; font-weight: 600; line-height: 1.7; color: #111827; }
+
+/* 内容块 */
+.block { margin-bottom: 14px; }
+.label { display: block; margin-bottom: 6px; font-size: 12px; color: #9ca3af; }
+
+.text {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #f9fafb;
+  font-size: 13px;
+  line-height: 1.8;
+  color: #374151;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.text.muted { color: #9ca3af; font-style: italic; }
+.text.review { background: #eff6ff; color: #1e40af; }
+
+/* 考察点标签 */
+.points { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.points .label { margin: 0; }
+.point { padding: 1px 8px; border-radius: 10px; background: #f3f4f6; color: #6b7280; font-size: 12px; }
+
+/* 底部按钮 */
+.actions { display: flex; gap: 12px; margin-top: 24px; }
+
+/* 空态 */
+.empty { padding: 80px 0; text-align: center; color: #6b7280; }
+.empty p { margin-bottom: 16px; }
 
 </style>
