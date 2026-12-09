@@ -45,7 +45,11 @@ function goHistory(){
 function exportJson() {
   sessionRepo.exportJson(id)
 }
-
+function removeReport() {
+  if (!confirm('删除后无法恢复，确定删除这场面试记录吗？')) return
+  sessionRepo.remove(id)
+  router.push('/history')
+}
 </script>
 
 <template>
@@ -113,6 +117,7 @@ function exportJson() {
               <Button type="primary" @click="again">再练一次</Button>
               <Button @click="exportJson">导出 JSON</Button>
               <Button @click="goHistory">历史记录</Button>
+              <Button type="danger" @click="removeReport">删除</Button>
              </footer>
     </div>
   </div>
