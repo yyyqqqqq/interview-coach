@@ -88,12 +88,22 @@ const ROLE_FOCUS: Record<string, string> = {
   测试: '用例设计方法、边界值分析、自动化框架、Bug 定位、性能测试',
 }
 
-function buildSystemPrompt(role: string) {
+function buildSystemPrompt(role: string, stack: string[] = []) {
   const focus = ROLE_FOCUS[role]
-  // 有就写死重点，没有就交给 AI 判断
-  const focusLine = focus
-    ? `该岗位主要考察：${focus}`
-    : `该岗位的考察重点，请你根据岗位名称自行判断`
+
+  // 用户选了技术 → 只考这些；没选 → 用岗位默认方向
+  const focusLine =
+    stack.length > 0
+      ? `本次面试只考察以下技术：${stack.join('、')}。
+
+硬性要求（违反即视为不合格）：
+1. 每道题的技术点都必须落在上面列出的范围内
+2. 严禁出现 React、Angular、Svelte、Next.js、jQuery、小程序、Node.js 等范围之外的框架/库/运行时
+3. 不要用「与 XX 对比」的方式变相引入范围外技术
+4. 若某个方向出不了足够深的题，请换范围内另一个方向，但不要越界`
+      : focus
+        ? `该岗位主要考察：${focus}`
+        : `该岗位的考察重点，请你根据岗位名称自行判断`
   return `你是一位资深${role}面试官，正在面试一位候选人。
 
 ${focusLine}
@@ -115,6 +125,7 @@ export async function generateQuestions(params: {
   role: string
   level: string
   count: number
+  stack?: string[]
 }): Promise<Question[]> {
   const res = await fetch('https://api.deepseek.com/chat/completions', {
     method: 'POST',
@@ -125,10 +136,15 @@ export async function generateQuestions(params: {
     body: JSON.stringify({
       model: 'deepseek-chat',
       messages: [
-        { role: 'system', content: buildSystemPrompt(params.role) },
+        { role: 'system', content: buildSystemPrompt(params.role, params.stack) },
+
         {
           role: 'user',
-          content: `难度：${params.level}，生成 ${params.count} 道题`,
+          content: `难度：${params.level}，生成 ${params.count} 道题。${
+            params.stack?.length
+              ? `本次只考：${params.stack.join('、')}，不要出现其他技术。`
+              : ''
+          }`,
         },
       ],
       response_format: { type: 'json_object' },

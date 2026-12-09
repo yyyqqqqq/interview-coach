@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { reactive, ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Button, Form, FormItem, Input, Select, toast } from 'mini-ui'
 import { generateQuestions } from '../api/deepseek'
 import { sessionRepo } from '../storage/session'
+import { ALL_TECH, techsOf } from '../constants/tech'
 
 
 const router = useRouter()
@@ -13,6 +14,7 @@ const form = reactive({
   role: '前端开发',
   level: '中级',
   count: 3,
+  stack: [] as string[],
 })
 
 const customRole = ref('')
@@ -53,12 +55,13 @@ async function start() {
       role,
       level: form.level,
       count: form.count,
+      stack: form.stack,
     })
     const id = crypto.randomUUID()
     sessionRepo.save({
       id,
       createdAt: Date.now(),
-      config: { role, level: form.level, count: form.count },
+      config: { role, level: form.level, count: form.count, stack: form.stack },
       questions,
       answers: new Array(questions.length).fill(''),
       reviews: [],
@@ -72,6 +75,48 @@ async function start() {
     loading.value = false
   }
 }
+
+
+
+//   自定义技术栈
+
+const customTech = ref('')
+
+// 展示用的技术列表：预置 + 用户新增的
+const allTechs = computed(() =>{
+  const preset = techsOf(form.role)
+  const extra = form.stack.filter((t) => !preset.includes(t))
+  return [...preset, ...extra]
+})
+
+//点击切换选中
+function toggleTech(t: string) {
+  const i = form.stack.indexOf(t)
+  if (i >= 0) form.stack.splice(i, 1)
+  else form.stack.push(t)
+}
+
+// 添加自定义技术
+function addCustomTech() {
+  const t = customTech.value.trim()
+  if (!t) return
+  if (form.stack.includes(t)) {
+    toast.error('这个技术已经加过了')
+    return
+  }
+  form.stack.push(t)
+  customTech.value = ''
+}
+
+// 监听岗位变化，清空自定义技术栈
+watch(
+  () => form.role,
+  () => {
+    form.stack = []
+    customTech.value = ''
+  },
+)
+
 </script>
 
 <template>
@@ -84,6 +129,17 @@ async function start() {
        <FormItem v-if="form.role === '__other__'" label="岗位名称">
         <Input v-model="customRole" placeholder="例如：运维 / AI 算法 / 数据分析" />
       </FormItem>
+      <FormItem label="技术栈">
+        <div class="tech">
+          <p class="tech-hint">不选则覆盖该岗位全部方向</p>
+          <div class="chips">
+            <span v-for="t in allTechs" :key="t" class="chip" :class="{ active: form.stack.includes(t) }"  @click="toggleTech(t)">{{ t }}</span>
+          </div>
+        </div>
+        <Input v-model="customTech" placeholder="添加其他技术，回车确认" @keyup.enter="addCustomTech"></Input>
+      </FormItem>
+
+
       <FormItem label="难度">
         <Select v-model="form.level" :options="levelOptions" />
       </FormItem>
@@ -92,7 +148,7 @@ async function start() {
       </FormItem>
       <Button type="primary" :loading="loading" @click="start">开始面试</Button>
       </Form>
-      <p v-if="loading" class="hint">AI 正在出题，大约 3-5 秒…</p>
+      <p v-if="loading" class="hint">AI 正在出题，请稍后...</p>
 
   </div>
 </template>
@@ -113,5 +169,49 @@ async function start() {
   font-size: 13px;
   color: #6b7280;
 }
+
+
+
+.tech {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tech-hint {
+  margin: 0;
+  font-size: 12px;
+  color: #9ca3af;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip {
+  padding: 4px 12px;
+  border: 1px solid #dcdfe6;
+  border-radius: 16px;
+  background: #fff;
+  font-size: 13px;
+  color: #6b7280;
+  cursor: pointer;
+  transition: all 0.15s;
+  user-select: none;
+}
+
+.chip:hover {
+  border-color: #a0cfff;
+  color: #409eff;
+}
+
+.chip.active {
+  border-color: #409eff;
+  background: #409eff;
+  color: #fff;
+}
+
 
 </style>

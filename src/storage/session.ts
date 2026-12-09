@@ -3,7 +3,7 @@ import type { Question } from '../api/deepseek'
 export type InterviewSession = {
   id: string
   createdAt: number
-  config: { role: string; level: string; count: number }
+  config: { role: string; level: string; count: number, stack?: string[] }
   questions: Question[]
   answers: string[]
   reviews: { score: number; comment: string }[]
