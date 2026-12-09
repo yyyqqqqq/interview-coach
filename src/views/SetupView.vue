@@ -13,7 +13,7 @@ const router = useRouter()
 const form = reactive({
   role: '前端开发',
   level: '中级',
-  count: 3,
+  count: '',
   stack: [] as string[],
 })
 
@@ -146,7 +146,7 @@ watch(
         <Select v-model="form.level" :options="levelOptions" />
       </FormItem>
       <FormItem label="题数">
-        <Input v-model.number="form.count" placeholder="1-10" />
+        <Input v-model="form.count" placeholder="1-10" />
       </FormItem>
       <Button type="primary" :loading="loading" @click="start">开始面试</Button>
       </Form>
