@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { Button, Form, FormItem, Input, Select, toast } from 'mini-ui'
 import { generateQuestions } from '../api/deepseek'
 import { sessionRepo } from '../storage/session'
-import { ALL_TECH, techsOf } from '../constants/tech'
+import { techsOf } from '../constants/tech'
 
 
 const router = useRouter()
@@ -34,11 +34,7 @@ const levelOptions = [
   { label: '高级', value: '高级' },
 ]
 
-const countOptions = [
-  { label: '3 道', value: 3 },
-  { label: '5 道', value: 5 },
-  { label: '8 道', value: 8 },
-]
+
 
 // 3. 提交
 async function start() {
@@ -49,19 +45,25 @@ async function start() {
     return
   }
 
+  const n = Number(form.count)
+  if (!Number.isInteger(n) || n < 1 || n > 10) {
+    toast.error('题数请填 1-10 的整数')
+    return
+  }
+
   loading.value = true
   try {
     const questions = await generateQuestions({
       role,
       level: form.level,
-      count: form.count,
+      count: n,
       stack: form.stack,
     })
     const id = crypto.randomUUID()
     sessionRepo.save({
       id,
       createdAt: Date.now(),
-      config: { role, level: form.level, count: form.count, stack: form.stack },
+      config: { role, level: form.level, count: n, stack: form.stack },
       questions,
       answers: new Array(questions.length).fill(''),
       reviews: [],
@@ -144,7 +146,7 @@ watch(
         <Select v-model="form.level" :options="levelOptions" />
       </FormItem>
       <FormItem label="题数">
-        <Select v-model="form.count" :options="countOptions" />
+        <Input v-model.number="form.count" placeholder="1-10" />
       </FormItem>
       <Button type="primary" :loading="loading" @click="start">开始面试</Button>
       </Form>
