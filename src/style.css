@@ -8,7 +8,6 @@ body {
   font-size: 14px;
   line-height: 1.6;
   color: #1f2937;
-  background: #ffffff;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -23,3 +22,31 @@ a {
   color: inherit;
   text-decoration: none;
 }
+
+body {
+  background: #f7f8fa;   /* 浅灰底，白卡片才浮得起来 */
+}
+
+.container {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+/* 通用白卡片 */
+.card {
+  background: #fff;
+  border-radius: 12px;
+  padding: 32px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+/* 表单 label 与控件之间留出呼吸空间（覆盖 mini-ui 默认的 12px） */
+.mini-form-item {
+  gap: 24px !important;
+}
+
+.mini-form-item > .mini-form-item__label {
+  margin-right: 12px !important;
+}
+

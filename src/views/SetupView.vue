@@ -13,7 +13,7 @@ const router = useRouter()
 const form = reactive({
   role: '前端开发',
   level: '中级',
-  count: '',
+  count: '3',
   stack: [] as string[],
 })
 
@@ -123,47 +123,84 @@ watch(
 
 <template>
   <div class="page">
+    <div class="card">
     <h1>新建面试</h1>
-     <Form :model="form" label-width="90px" style="max-width: 480px">
+     <Form :model="form" label-width="90px">
       <FormItem label="岗位">
-        <Select v-model="form.role" :options="roleOptions" />
+        <div class="field">
+          <Select v-model="form.role" :options="roleOptions" />
+        </div>
       </FormItem>
        <FormItem v-if="form.role === '__other__'" label="岗位名称">
-        <Input v-model="customRole" placeholder="例如：运维 / AI 算法 / 数据分析" />
+        <div class="field">
+          <Input v-model="customRole" placeholder="例如：运维 / AI 算法 / 数据分析" />
+        </div>
       </FormItem>
       <FormItem label="技术栈">
         <div class="tech">
-          <p class="tech-hint">不选则覆盖该岗位全部方向</p>
-          <div class="chips">
+          <p class="tech-hint">{{form.stack.length? `已选 ${form.stack.length} 个技术` : allTechs.length ? '不选则覆盖该岗位全部方向' : '该岗位没有预置技术，手动输入要考察的技术'}}</p>
+
+          <!-- 只有有预置技术时才显示 chip 区 -->
+          <div v-if="allTechs.length" class="chips" >
             <span v-for="t in allTechs" :key="t" class="chip" :class="{ active: form.stack.includes(t) }"  @click="toggleTech(t)">{{ t }}</span>
           </div>
+          <Input v-model="customTech" placeholder="添加其他技术，回车确认" @keyup.enter="addCustomTech"></Input>
         </div>
-        <Input v-model="customTech" placeholder="添加其他技术，回车确认" @keyup.enter="addCustomTech"></Input>
       </FormItem>
 
 
       <FormItem label="难度">
-        <Select v-model="form.level" :options="levelOptions" />
+        <div class="field">
+          <Select v-model="form.level" :options="levelOptions" />
+        </div>
       </FormItem>
       <FormItem label="题数">
-        <Input v-model="form.count" placeholder="1-10" />
+        <div class="field field-narrow">
+          <Input v-model="form.count" placeholder="1-10" />
+        </div>
       </FormItem>
       <Button type="primary" :loading="loading" @click="start">开始面试</Button>
       </Form>
       <p v-if="loading" class="hint">AI 正在出题，请稍后...</p>
-
+      </div>
   </div>
 </template>
 
 <style scoped>
 .page {
-  max-width: 720px;
-  padding: 24px;
+  max-width: 800px;
+  margin: 0 auto;
+}
+
+/* 短字段统一限宽，避免 Input 撑满而 Select 只有 180 */
+.field {
+  max-width: 320px;
+}
+
+.field-narrow {
+  max-width: 140px;
 }
 
 .page h1 {
-  margin: 0 0 24px;
-  font-size: 22px;
+  margin: 0 0 28px;
+  font-size: 20px;
+  font-weight: 600;
+  color: #111827;
+}
+
+/* 卡片内边距加大 */
+:deep(.card) {
+  padding: 40px;
+}
+
+/* 表单项之间拉开距离（label 与控件的间距在全局 style.css 里统一覆盖） */
+:deep(.mini-form-item) {
+  margin-bottom: 26px;
+}
+
+/* 输入框稍高一些，更舒展 */
+:deep(.mini-input) {
+  height: 38px;
 }
 
 .hint {
@@ -172,16 +209,15 @@ watch(
   color: #6b7280;
 }
 
-
-
 .tech {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
 }
 
 .tech-hint {
   margin: 0;
+  padding-top: 9px;      /* 跟 label 的 padding-top: 8px + 字号差对齐 */
   font-size: 12px;
   color: #9ca3af;
 }
@@ -189,11 +225,11 @@ watch(
 .chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
 }
 
 .chip {
-  padding: 4px 12px;
+  padding: 5px 14px;
   border: 1px solid #dcdfe6;
   border-radius: 16px;
   background: #fff;
@@ -214,6 +250,4 @@ watch(
   background: #409eff;
   color: #fff;
 }
-
-
 </style>
