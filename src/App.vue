@@ -66,4 +66,15 @@
   padding: 32px 24px 64px;
 }
 
+/* 打印：隐藏导航与多余留白，让报告独占纸张 */
+@media print {
+  .nav {
+    display: none;
+  }
+
+  .main {
+    padding: 0;
+  }
+}
+
 </style>

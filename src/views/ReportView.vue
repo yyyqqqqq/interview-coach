@@ -42,8 +42,9 @@ function again(){
 function goHistory(){
   router.push(`/history`)
 }
-function exportJson() {
-  sessionRepo.exportJson(id)
+function exportPdf() {
+  // 交给浏览器打印引擎导出 PDF：文字为矢量，可搜索可复制，中文不依赖嵌入字体
+  window.print()
 }
 function removeReport() {
   if (!confirm('删除后无法恢复，确定删除这场面试记录吗？')) return
@@ -61,6 +62,12 @@ function removeReport() {
 </div>
    <!-- 数据存在 -->
     <div v-else>
+      <!-- 仅打印时显示的页眉 -->
+      <div class="print-header">
+        <h1>面试报告</h1>
+        <p>{{ session.config.role }} · {{ session.config.level }} · {{ createdAtText }}</p>
+      </div>
+
       <!-- 顶部总览 -->
       <header class="head">
         <div class="score-block">
@@ -115,7 +122,7 @@ function removeReport() {
             <!-- 操作 -->
              <footer class="actions">
               <Button type="primary" @click="again">再练一次</Button>
-              <Button @click="exportJson">导出 JSON</Button>
+              <Button @click="exportPdf">导出 PDF</Button>
               <Button @click="goHistory">历史记录</Button>
               <Button type="danger" @click="removeReport">删除</Button>
              </footer>
@@ -200,5 +207,61 @@ function removeReport() {
 /* 空态 */
 .empty { padding: 80px 0; text-align: center; color: #6b7280; }
 .empty p { margin-bottom: 16px; }
+
+/* 打印页眉默认不显示 */
+.print-header { display: none; }
+
+/* ============ 打印 / 导出 PDF ============ */
+@media print {
+  @page { margin: 16mm 14mm; }
+
+  .page { max-width: none; padding: 0; }
+
+  /* 打印页眉 */
+  .print-header {
+    display: block;
+    margin-bottom: 20px;
+    padding-bottom: 12px;
+    border-bottom: 2px solid #111827;
+  }
+  .print-header h1 { margin: 0 0 4px; font-size: 20px; color: #111827; }
+  .print-header p { margin: 0; font-size: 12px; color: #6b7280; }
+
+  /* 总览卡片：去掉底色和圆角，改成下划线分隔 */
+  .head {
+    padding: 0 0 16px;
+    margin-bottom: 20px;
+    border: none;
+    border-bottom: 1px solid #e5e7eb;
+    border-radius: 0;
+    background: none;
+  }
+
+  /* 每题一块：避免跨页断裂 */
+  .item {
+    padding: 0 0 18px;
+    margin-bottom: 18px;
+    border: none;
+    border-bottom: 1px solid #e5e7eb;
+    border-radius: 0;
+    background: none;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* 内容块去掉灰底，节省墨且更接近文档排版 */
+  .text { padding: 0; background: none; }
+  .text.review { background: none; color: #374151; }
+  .point { background: none; border: 1px solid #d1d5db; }
+
+  /* 保留等级徽标底色 */
+  .grade {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* 按钮区不进纸 */
+  .actions { display: none; }
+}
 
 </style>
