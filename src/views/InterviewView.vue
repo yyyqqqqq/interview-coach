@@ -14,7 +14,35 @@ const session = ref(sessionRepo.get(id)) // 当前面试会话数据
 const currentIndex = ref(0) // 当前题目索引
 const reviewing = ref(false) // 点评中
 const phase = ref<'scoring' | 'summarizing'>('scoring') // 评分 / 写总评
-const streamingText = ref('') // 正在逐字输出的总评
+const streamFull = ref('') // 已从接口收到的全部文字
+const streamingText = ref('') // 当前屏幕上显示的文字
+
+// 匀速播放：接口再快也按固定速率吐字，避免"一瞬间刷满"
+const TYPE_INTERVAL = 28 // 毫秒/字，约 36 字/秒
+let typer: number | undefined
+
+function startTyper() {
+  stopTyper()
+  typer = window.setInterval(() => {
+    if (streamingText.value.length < streamFull.value.length) {
+      streamingText.value = streamFull.value.slice(0, streamingText.value.length + 1)
+    }
+  }, TYPE_INTERVAL)
+}
+
+function stopTyper() {
+  if (typer !== undefined) {
+    clearInterval(typer)
+    typer = undefined
+  }
+}
+
+// 等播放追上接收（避免流已结束但文字还没打完就跳页）
+async function waitTyperDone() {
+  while (streamingText.value.length < streamFull.value.length) {
+    await new Promise((resolve) => setTimeout(resolve, TYPE_INTERVAL))
+  }
+}
 
 const total = computed(() => session.value?.questions.length ?? 0) // 总题目数
 const current = computed(() => session.value?.questions[currentIndex.value]) // 当前题目
@@ -70,7 +98,9 @@ async function handleNext() {
 
     // 阶段二：整场总评（纯文本流式，逐字展示）
     phase.value = 'summarizing'
+    streamFull.value = ''
     streamingText.value = ''
+    startTyper()
 
     const avg = reviews.length
       ? Math.round((reviews.reduce((sum, r) => sum + r.score, 0) / reviews.length) * 10) / 10
@@ -86,9 +116,13 @@ async function handleNext() {
         avg,
       },
       (text) => {
-        streamingText.value = text
+        streamFull.value = text
       },
     )
+
+    // 等打字机播完再跳页
+    await waitTyperDone()
+    stopTyper()
 
     s.status = 'done' //标记本次面试状态：已完成
     sessionRepo.save(s) //保存会话到本地存储
@@ -99,12 +133,15 @@ async function handleNext() {
     toast.error(e instanceof Error ? e.message : '点评失败')
   } finally {
     reviewing.value = false
+    stopTyper()
     streamingText.value = ''
+    streamFull.value = ''
   }
 }
 
 onBeforeUnmount(() =>{
   clearTimeout(saveTimer)
+  stopTyper()
   persist()
 })
 </script>
