@@ -8,8 +8,11 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [vue()],
 
-    // 本地开发时，把 /api/chat 代理到 DeepSeek，并在此处补上 Authorization。
-    // 这样前端代码和线上完全一致（都请求 /api/chat），key 只存在于 .env 和本机。
+    // Vercel 部署在根路径，不需要 base
+    base: '/',
+
+    // 本地开发：把 /api/chat 代理到 DeepSeek，并补上 Authorization。
+    // 线上由 api/chat.ts 这个 Vercel 函数承担同样的职责。
     server: {
       proxy: {
         '/api/chat': {
