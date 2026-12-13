@@ -266,10 +266,18 @@ function removeReport() {
 .empty { padding: 80px 0; text-align: center; color: #6b7280; }
 .empty p { margin-bottom: 16px; }
 
-/* 打印页眉默认不显示 */
-.print-header { display: none; }
+/* 打印/导出页眉：平时隐藏，打印与导出 PDF 时显示 */
+.print-header {
+  display: none;
+  margin-bottom: 20px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid #111827;
+}
+.print-header h1 { margin: 0 0 4px; font-size: 20px; color: #111827; }
+.print-header p { margin: 0; font-size: 12px; color: #6b7280; }
 
-/* 导出 PDF 截图时隐藏操作区 */
+/* 导出 PDF 截图时：显示页眉、隐藏操作区 */
+.exporting .print-header { display: block; }
 .exporting .actions { display: none; }
 
 /* ============ 打印 / 导出 PDF ============ */
@@ -281,9 +289,6 @@ function removeReport() {
   /* 打印页眉 */
   .print-header {
     display: block;
-    margin-bottom: 20px;
-    padding-bottom: 12px;
-    border-bottom: 2px solid #111827;
   }
   .print-header h1 { margin: 0 0 4px; font-size: 20px; color: #111827; }
   .print-header p { margin: 0; font-size: 12px; color: #6b7280; }
