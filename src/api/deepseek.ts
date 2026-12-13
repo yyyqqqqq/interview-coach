@@ -9,11 +9,10 @@ export async function reviewAnswer(
     return { score: 0, comment: '未作答' }
   }
 
-  const res = await fetch('https://api.deepseek.com/chat/completions', {
+  const res = await fetch('/api/chat', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${import.meta.env.VITE_DEEPSEEK_KEY}`,
     },
     body: JSON.stringify({
       model: 'deepseek-chat',
@@ -127,11 +126,10 @@ export async function generateQuestions(params: {
   count: number
   stack?: string[]
 }): Promise<Question[]> {
-  const res = await fetch('https://api.deepseek.com/chat/completions', {
+  const res = await fetch('/api/chat', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${import.meta.env.VITE_DEEPSEEK_KEY}`,
     },
     body: JSON.stringify({
       model: 'deepseek-chat',
