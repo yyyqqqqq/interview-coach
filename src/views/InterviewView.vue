@@ -3,7 +3,7 @@ import { computed, ref,onBeforeUnmount } from 'vue'
 import { useRoute, useRouter} from 'vue-router'
 import { Button,toast } from 'mini-ui'
 import { sessionRepo } from '../storage/session'
-import { reviewAnswerStream, type Review } from '../api/deepseek'
+import { reviewAnswer, summaryStream, type Review } from '../api/deepseek'
 
 
 const route = useRoute() 
@@ -13,8 +13,8 @@ const id = route.params.id as string
 const session = ref(sessionRepo.get(id)) // 当前面试会话数据
 const currentIndex = ref(0) // 当前题目索引
 const reviewing = ref(false) // 点评中
-const streamingIndex = ref(-1) // 正在点评的题号（-1 表示不在点评）
-const streamingText = ref('') // 正在逐字输出的点评
+const phase = ref<'scoring' | 'summarizing'>('scoring') // 评分 / 写总评
+const streamingText = ref('') // 正在逐字输出的总评
 
 const total = computed(() => session.value?.questions.length ?? 0) // 总题目数
 const current = computed(() => session.value?.questions[currentIndex.value]) // 当前题目
@@ -58,27 +58,38 @@ async function handleNext() {
   if (!session.value) return
 
   reviewing.value = true
+  const s = session.value
+
   try {
-    const s = session.value //拿到当前面试会话数据
-    const results: Review[] = []
+    // 阶段一：逐题评分（并行，只为拿到分数，很快）
+    phase.value = 'scoring'
+    const reviews: Review[] = await Promise.all(
+      s.questions.map((q, i) => reviewAnswer(q, s.answers[i] ?? '')),
+    )
+    s.reviews = reviews
 
-    // 顺序流式点评：逐题请求，逐字展示，避免并发导致多个流互相打断
-    for (let i = 0; i < s.questions.length; i++) {
-      streamingIndex.value = i
-      streamingText.value = ''
+    // 阶段二：整场总评（纯文本流式，逐字展示）
+    phase.value = 'summarizing'
+    streamingText.value = ''
 
-      const review = await reviewAnswerStream(
-        s.questions[i],
-        s.answers[i] ?? '',
-        (text) => {
-          streamingText.value = text
-        },
-      )
+    const avg = reviews.length
+      ? Math.round((reviews.reduce((sum, r) => sum + r.score, 0) / reviews.length) * 10) / 10
+      : 0
 
-      results.push(review)
-    }
+    s.summary = await summaryStream(
+      {
+        role: s.config.role,
+        level: s.config.level,
+        questions: s.questions,
+        answers: s.answers,
+        reviews,
+        avg,
+      },
+      (text) => {
+        streamingText.value = text
+      },
+    )
 
-    s.reviews = results //把所有题目的点评结果存入会话
     s.status = 'done' //标记本次面试状态：已完成
     sessionRepo.save(s) //保存会话到本地存储
 
@@ -87,9 +98,7 @@ async function handleNext() {
     // 报错提示：点评接口出错
     toast.error(e instanceof Error ? e.message : '点评失败')
   } finally {
-    // 点评完成后，关闭加载状态
     reviewing.value = false
-    streamingIndex.value = -1
     streamingText.value = ''
   }
 }
@@ -115,17 +124,16 @@ onBeforeUnmount(() =>{
         <span class="type">{{ current.type }}</span>
       </div>
 
-      <!-- 点评中：逐字输出 -->
+      <!-- 点评中：先评分，再逐字输出整场总评 -->
       <div v-if="reviewing" class="stream-panel">
         <p class="stream-label">
-          正在点评第 {{ streamingIndex + 1 }} / {{ total }} 题
+          {{ phase === 'scoring' ? '正在逐题评分…' : 'AI 面试官正在写整场点评…' }}
         </p>
-        <p class="stream-question">
-          {{ session?.questions[streamingIndex]?.question ?? current.question }}
-        </p>
-        <div class="stream-text">
+
+        <div v-if="phase === 'summarizing'" class="stream-text">
           {{ streamingText }}<span class="caret" />
         </div>
+        <p v-else class="stream-hint">正在计算各题得分，随后给出整场点评</p>
       </div>
 
       <!-- 作答态 -->
@@ -251,6 +259,12 @@ textarea:focus {
   font-size: 14px;
   line-height: 1.7;
   color: #6b7280;
+}
+
+.stream-hint {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: #9ca3af;
 }
 
 .stream-text {

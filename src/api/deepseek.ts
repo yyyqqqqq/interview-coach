@@ -246,6 +246,75 @@ export async function reviewAnswerStream(
   }
 }
 
+/* ============ 整场总评（纯文本流式） ============ */
+
+export type SummaryInput = {
+  role: string
+  level: string
+  questions: Question[]
+  answers: string[]
+  reviews: Review[]
+  avg: number
+}
+
+/**
+ * 生成整场面试的总点评：纯文本输出，逐字回调。
+ * 不用 JSON，避免流式过程中的字段提取；内容更长，适合打字机效果展示。
+ */
+export async function summaryStream(
+  input: SummaryInput,
+  onDelta: (text: string) => void,
+  signal?: AbortSignal,
+): Promise<string> {
+  const transcript = input.questions
+    .map((q, i) => {
+      const r = input.reviews[i]
+      return `【第${i + 1}题 · ${q.type}】${q.question}
+候选人回答：${input.answers[i]?.trim() || '未作答'}
+该题得分：${r?.score ?? 0} 分`
+    })
+    .join('\n\n')
+
+  return postStream(
+    {
+      model: 'deepseek-chat',
+      messages: [
+        {
+          role: 'system',
+          content: `你是一位资深${input.role}面试官，刚刚结束一场${input.level}难度的模拟面试。
+
+请基于整场表现写一段总评，直接以文字输出，不要 Markdown 标题、不要 JSON、不要列表符号，用自然的中文段落表达。
+
+结构要求（共 320-420 字）：
+1. 第一段：一句话给出整体判断（是否达到该岗位${input.level}水平的要求），并点出最突出的表现或最明显的问题
+2. 第二段：具体指出 2-3 个优势，必须结合题目的具体内容，不要空泛夸奖
+3. 第三段：具体指出 2-3 个最需要补强的方向，给出可执行的改进动作
+4. 最后一句：给下一轮准备的建议
+
+写作要求：
+- 只说事实和判断，不要客套话
+- 不要重复题目原文，用自己的话概括
+- 用第二人称「你」称呼候选人
+- 中文标点，段落之间空一行`,
+        },
+        {
+          role: 'user',
+          content: `岗位：${input.role}
+难度：${input.level}
+平均分：${input.avg}
+
+逐题记录：
+${transcript}`,
+        },
+      ],
+      temperature: 0.7,
+      max_tokens: 900,
+    },
+    onDelta,
+    signal,
+  )
+}
+
 
 
 

@@ -141,6 +141,12 @@ function removeReport() {
         </div>
       </header>
       
+      <!-- AI 整场总评 -->
+      <section v-if="session?.summary" class="summary">
+        <h2>AI 面试官总评</h2>
+        <p class="summary-text">{{ session.summary }}</p>
+      </section>
+
       <!-- 逐题回顾 -->
       <section class="list">
         <h2>逐题回顾</h2>
@@ -227,7 +233,29 @@ function removeReport() {
 
 /* 逐题列表 */
 .list h2 { margin: 0 0 16px; font-size: 16px; font-weight: 600; color: #111827; }
-.item { padding: 20px; margin-bottom: 16px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; }
+
+/* AI 总评 */
+.summary {
+  margin-bottom: 28px;
+  padding: 24px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #fff;
+}
+.summary h2 {
+  margin: 0 0 14px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #111827;
+}
+.summary-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.95;
+  color: #374151;
+  white-space: pre-wrap;
+  word-break: break-word;
+}.item { padding: 20px; margin-bottom: 16px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; }
 
 .item-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 13px; }
 .idx { color: #6b7280; }
@@ -301,6 +329,18 @@ function removeReport() {
     border-bottom: 1px solid #e5e7eb;
     border-radius: 0;
     background: none;
+  }
+
+  /* 总评：同样去装饰，避免跨页断裂 */
+  .summary {
+    padding: 0 0 16px;
+    margin-bottom: 20px;
+    border: none;
+    border-bottom: 1px solid #e5e7eb;
+    border-radius: 0;
+    background: none;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   /* 每题一块：避免跨页断裂 */

@@ -7,6 +7,8 @@ export type InterviewSession = {
   questions: Question[]
   answers: string[]
   reviews: { score: number; comment: string }[]
+  /** 整场面试的 AI 总评（长文本，报告页顶部展示） */
+  summary?: string
   status: 'ongoing' | 'done'
 }
 
