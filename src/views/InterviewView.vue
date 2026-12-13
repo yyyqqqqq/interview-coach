@@ -3,7 +3,7 @@ import { computed, ref,onBeforeUnmount } from 'vue'
 import { useRoute, useRouter} from 'vue-router'
 import { Button,toast } from 'mini-ui'
 import { sessionRepo } from '../storage/session'
-import { reviewAnswer } from '../api/deepseek'
+import { reviewAnswerStream, type Review } from '../api/deepseek'
 
 
 const route = useRoute() 
@@ -13,6 +13,8 @@ const id = route.params.id as string
 const session = ref(sessionRepo.get(id)) // 当前面试会话数据
 const currentIndex = ref(0) // 当前题目索引
 const reviewing = ref(false) // 点评中
+const streamingIndex = ref(-1) // 正在点评的题号（-1 表示不在点评）
+const streamingText = ref('') // 正在逐字输出的点评
 
 const total = computed(() => session.value?.questions.length ?? 0) // 总题目数
 const current = computed(() => session.value?.questions[currentIndex.value]) // 当前题目
@@ -58,10 +60,23 @@ async function handleNext() {
   reviewing.value = true
   try {
     const s = session.value //拿到当前面试会话数据
+    const results: Review[] = []
 
-    const results = await Promise.all(
-      s.questions.map((q, i) => reviewAnswer(q, s.answers[i] ?? '')),
-    )
+    // 顺序流式点评：逐题请求，逐字展示，避免并发导致多个流互相打断
+    for (let i = 0; i < s.questions.length; i++) {
+      streamingIndex.value = i
+      streamingText.value = ''
+
+      const review = await reviewAnswerStream(
+        s.questions[i],
+        s.answers[i] ?? '',
+        (text) => {
+          streamingText.value = text
+        },
+      )
+
+      results.push(review)
+    }
 
     s.reviews = results //把所有题目的点评结果存入会话
     s.status = 'done' //标记本次面试状态：已完成
@@ -74,6 +89,8 @@ async function handleNext() {
   } finally {
     // 点评完成后，关闭加载状态
     reviewing.value = false
+    streamingIndex.value = -1
+    streamingText.value = ''
   }
 }
 
@@ -97,8 +114,25 @@ onBeforeUnmount(() =>{
         <span class="progress">{{ progress }}</span>
         <span class="type">{{ current.type }}</span>
       </div>
-      <h2 class="question">{{ current.question }}</h2>
-      <textarea v-model="answer" rows="8" placeholder="在这里作答…" />
+
+      <!-- 点评中：逐字输出 -->
+      <div v-if="reviewing" class="stream-panel">
+        <p class="stream-label">
+          正在点评第 {{ streamingIndex + 1 }} / {{ total }} 题
+        </p>
+        <p class="stream-question">
+          {{ session?.questions[streamingIndex]?.question ?? current.question }}
+        </p>
+        <div class="stream-text">
+          {{ streamingText }}<span class="caret" />
+        </div>
+      </div>
+
+      <!-- 作答态 -->
+      <template v-else>
+        <h2 class="question">{{ current.question }}</h2>
+        <textarea v-model="answer" rows="8" placeholder="在这里作答…" />
+      </template>
 
       <div class="actions">
         <Button :disabled="currentIndex === 0 || reviewing" @click="prev()">上一题</Button>
@@ -195,6 +229,55 @@ textarea:focus {
   color: #9ca3af;
 }
 
+/* ===== 流式点评面板 ===== */
+.stream-panel {
+  padding: 20px 24px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: #fafafa;
+}
+
+.stream-label {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: #6b7280;
+  font-variant-numeric: tabular-nums;
+}
+
+.stream-question {
+  margin: 0 0 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px dashed #e5e7eb;
+  font-size: 14px;
+  line-height: 1.7;
+  color: #6b7280;
+}
+
+.stream-text {
+  min-height: 48px;
+  font-size: 14px;
+  line-height: 1.9;
+  color: #111827;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* 闪烁光标，提示仍在输出 */
+.caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: #2563eb;
+  animation: blink 1s steps(2, start) infinite;
+}
+
+@keyframes blink {
+  to {
+    visibility: hidden;
+  }
+}
 
 </style>
 

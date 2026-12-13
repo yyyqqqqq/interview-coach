@@ -70,6 +70,182 @@ export async function reviewAnswer(
   }
 }
 
+/* ============ 流式能力 ============ */
+
+type StreamBody = Record<string, unknown>
+
+/**
+ * 发起流式请求，边收边回调，最后返回完整文本。
+ * 用于需要"逐字出现"的场景（点评）。
+ */
+async function postStream(
+  body: StreamBody,
+  onDelta?: (chunk: string) => void,
+  signal?: AbortSignal,
+): Promise<string> {
+  const res = await fetch('https://api.deepseek.com/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${import.meta.env.VITE_DEEPSEEK_KEY}`,
+    },
+    body: JSON.stringify({ ...body, stream: true }),
+    signal,
+  })
+
+  if (!res.ok) {
+    throw new Error(`AI 接口 ${res.status}：${await res.text()}`)
+  }
+  if (!res.body) {
+    throw new Error('当前浏览器不支持流式响应')
+  }
+
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let full = ''
+
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+
+    buffer += decoder.decode(value, { stream: true })
+
+    // SSE 以行分隔，最后一行可能不完整，留到下一轮
+    const lines = buffer.split('\n')
+    buffer = lines.pop() ?? ''
+
+    for (const raw of lines) {
+      const line = raw.trim()
+      if (!line.startsWith('data:')) continue
+
+      const payload = line.slice(5).trim()
+      if (payload === '[DONE]') return full
+
+      try {
+        const json = JSON.parse(payload)
+        const delta = json?.choices?.[0]?.delta?.content
+        if (delta) {
+          full += delta
+          onDelta?.(delta)
+        }
+      } catch {
+        // 半截分片，丢弃即可
+      }
+    }
+  }
+
+  return full
+}
+
+/**
+ * 从（可能尚未闭合的）JSON 文本里取出某个字符串字段的当前值。
+ * 用于流式过程中"边收边显示 comment"。
+ */
+function extractStringField(buf: string, field: string): string {
+  const key = `"${field}"`
+  const keyPos = buf.indexOf(key)
+  if (keyPos === -1) return ''
+
+  const colonPos = buf.indexOf(':', keyPos + key.length)
+  if (colonPos === -1) return ''
+
+  const quotePos = buf.indexOf('"', colonPos + 1)
+  if (quotePos === -1) return ''
+
+  let out = ''
+  let i = quotePos + 1
+
+  while (i < buf.length) {
+    const ch = buf[i]
+
+    if (ch === '\\') {
+      const next = buf[i + 1]
+      if (next === undefined) break // 转义符还没收全，等下一片
+      out += next === 'n' ? '\n' : next === 't' ? '\t' : next
+      i += 2
+      continue
+    }
+
+    if (ch === '"') break // 字段结束
+
+    out += ch
+    i++
+  }
+
+  return out
+}
+
+/**
+ * 流式点评：点评文字逐字回调，结束后返回完整结构化结果。
+ */
+export async function reviewAnswerStream(
+  question: Question,
+  answer: string,
+  onComment: (text: string) => void,
+  signal?: AbortSignal,
+): Promise<Review> {
+  if (!answer.trim()) {
+    return { score: 0, comment: '未作答' }
+  }
+
+  let buf = ''
+
+  const text = await postStream(
+    {
+      model: 'deepseek-chat',
+      messages: [
+        {
+          role: 'system',
+          content: `你是一位严格的面试官，正在评估候选人的回答。
+
+评分标准：
+- 1-3 分：答错、离题、或几乎没答到点上
+- 4-6 分：答对一部分，但缺关键点
+- 7-8 分：回答完整，有一定深度
+- 9-10 分：完整、准确、有实战细节或权衡思考
+
+严格返回 JSON，不要任何解释文字：
+{ "score": 7, "comment": "一句话点评" }
+
+要求：
+1. score 必须是 1-10 的整数
+2. comment 不超过 40 字
+3. 优先指出遗漏的关键点，不要空泛夸奖
+4. 如果回答离题，score 不超过 3`,
+        },
+        {
+          role: 'user',
+          content: `题目：${question.question}
+
+考察点：${question.points.join('、')}
+
+候选人的回答：${answer}`,
+        },
+      ],
+      response_format: { type: 'json_object' },
+      temperature: 0.3,
+      max_tokens: 300,
+    },
+    (delta) => {
+      buf += delta
+      const partial = extractStringField(buf, 'comment')
+      if (partial) onComment(partial)
+    },
+    signal,
+  )
+
+  try {
+    const parsed = JSON.parse(text)
+    return {
+      score: Math.max(0, Math.min(10, Number(parsed.score) || 0)),
+      comment: String(parsed.comment ?? '').slice(0, 80),
+    }
+  } catch {
+    throw new Error('点评返回的不是合法 JSON')
+  }
+}
+
 
 
 
