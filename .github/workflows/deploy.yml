@@ -28,9 +28,15 @@ jobs:
       # vendor/mini-ui 已在仓库内，可直接安装
       - run: npm ci
 
-      # 诊断：确认密钥是否读到（只打印长度，不打印内容）
+      # 诊断：密钥为空/过短时直接失败，错误会显示在 run 摘要
       - name: Check secret
-        run: echo "VITE_DEEPSEEK_KEY length = ${#VITE_DEEPSEEK_KEY}"
+        run: |
+          echo "len=${#VITE_DEEPSEEK_KEY}"
+          if [ ${#VITE_DEEPSEEK_KEY} -lt 20 ]; then
+            echo "::error::VITE_DEEPSEEK_KEY 为空或过短（len=${#VITE_DEEPSEEK_KEY}），请检查仓库 Secret"
+            exit 1
+          fi
+          echo "secret ok"
         env:
           VITE_DEEPSEEK_KEY: ${{ secrets.VITE_DEEPSEEK_KEY }}
 
