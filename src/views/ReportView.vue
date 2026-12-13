@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { sessionRepo } from '../storage/session'
 import { Button } from 'mini-ui'
@@ -42,9 +42,65 @@ function again(){
 function goHistory(){
   router.push(`/history`)
 }
-function exportPdf() {
-  // 交给浏览器打印引擎导出 PDF：文字为矢量，可搜索可复制，中文不依赖嵌入字体
-  window.print()
+const exporting = ref(false)
+
+async function exportPdf() {
+  if (exporting.value || !session) return
+
+  const el = document.querySelector('.page') as HTMLElement | null
+  if (!el) return
+
+  exporting.value = true
+  // 导出期间隐藏操作按钮，避免出现在 PDF 里
+  el.classList.add('exporting')
+
+  try {
+    // 动态导入：只有点导出时才加载（不增加首屏体积）
+    const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+      import('html2canvas'),
+      import('jspdf'),
+    ])
+
+    const canvas = await html2canvas(el, {
+      scale: 2,
+      backgroundColor: '#ffffff',
+      useCORS: true,
+      logging: false,
+    })
+
+    if (!canvas.width || !canvas.height) throw new Error('canvas 渲染失败')
+
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'p' })
+    const margin = 10
+    const pageW = 210
+    const pageH = 297
+    const drawW = pageW - margin * 2
+    const drawH = (canvas.height * drawW) / canvas.width
+    const usableH = pageH - margin * 2
+
+    const imgData = canvas.toDataURL('image/jpeg', 0.92)
+
+    // 按 A4 可用高度分页，超出部分通过负偏移裁切
+    let offset = 0
+    let pageIndex = 0
+    while (offset < drawH) {
+      if (pageIndex > 0) pdf.addPage()
+      pdf.addImage(imgData, 'JPEG', margin, margin - offset, drawW, drawH)
+      offset += usableH
+      pageIndex++
+    }
+
+    const d = new Date()
+    const pad = (n: number) => String(n).padStart(2, '0')
+    const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`
+    pdf.save(`面试报告_${session.config.role}_${stamp}.pdf`)
+  } catch (err) {
+    console.error('[export pdf]', err)
+    alert('导出失败，请重试或改用浏览器打印')
+  } finally {
+    el.classList.remove('exporting')
+    exporting.value = false
+  }
 }
 function removeReport() {
   if (!confirm('删除后无法恢复，确定删除这场面试记录吗？')) return
@@ -122,7 +178,9 @@ function removeReport() {
             <!-- 操作 -->
              <footer class="actions">
               <Button type="primary" @click="again">再练一次</Button>
-              <Button @click="exportPdf">导出 PDF</Button>
+              <Button :loading="exporting" :disabled="exporting" @click="exportPdf">
+                {{ exporting ? '导出中…' : '导出 PDF' }}
+              </Button>
               <Button @click="goHistory">历史记录</Button>
               <Button type="danger" @click="removeReport">删除</Button>
              </footer>
@@ -210,6 +268,9 @@ function removeReport() {
 
 /* 打印页眉默认不显示 */
 .print-header { display: none; }
+
+/* 导出 PDF 截图时隐藏操作区 */
+.exporting .actions { display: none; }
 
 /* ============ 打印 / 导出 PDF ============ */
 @media print {
