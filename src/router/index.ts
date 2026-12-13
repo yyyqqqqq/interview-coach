@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 const router = createRouter({
-  history: createWebHistory(),
+  history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {path: '/', name: 'home', component: () => import('../views/HomeView.vue')},
     {path: '/setup', name: 'setup', component: () => import('../views/SetupView.vue')},
