@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref,onBeforeUnmount } from 'vue'
+import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter} from 'vue-router'
 import { Button,toast } from 'mini-ui'
 import { sessionRepo } from '../storage/session'
@@ -18,31 +18,59 @@ const streamFull = ref('') // 已从接口收到的全部文字
 const streamingText = ref('') // 当前屏幕上显示的文字
 
 // 匀速播放：接口再快也按固定速率吐字，避免"一瞬间刷满"
-const TYPE_INTERVAL = 28 // 毫秒/字，约 36 字/秒
-let typer: number | undefined
+const TYPE_INTERVAL = 26 // 毫秒/字，约 38 字/秒
+const streamDone = ref(false) // 接口是否已输出完毕
+let rafId: number | undefined
 
 function startTyper() {
   stopTyper()
-  typer = window.setInterval(() => {
-    if (streamingText.value.length < streamFull.value.length) {
-      streamingText.value = streamFull.value.slice(0, streamingText.value.length + 1)
+  let last = performance.now()
+  let acc = 0
+
+  const tick = (now: number) => {
+    acc += now - last
+    last = now
+
+    // 按累计时间算应该显示到第几个字（一次可能推进多个字，减少重排次数）
+    const step = Math.floor(acc / TYPE_INTERVAL)
+    if (step > 0 && streamingText.value.length < streamFull.value.length) {
+      const next = Math.min(streamFull.value.length, streamingText.value.length + step)
+      streamingText.value = streamFull.value.slice(0, next)
+      acc -= step * TYPE_INTERVAL
     }
-  }, TYPE_INTERVAL)
+
+    // 未播完，或接口还没结束，就继续下一帧
+    if (streamingText.value.length < streamFull.value.length || !streamDone.value) {
+      rafId = requestAnimationFrame(tick)
+    } else {
+      rafId = undefined
+    }
+  }
+
+  rafId = requestAnimationFrame(tick)
 }
 
 function stopTyper() {
-  if (typer !== undefined) {
-    clearInterval(typer)
-    typer = undefined
+  if (rafId !== undefined) {
+    cancelAnimationFrame(rafId)
+    rafId = undefined
   }
 }
 
 // 等播放追上接收（避免流已结束但文字还没打完就跳页）
 async function waitTyperDone() {
+  streamDone.value = true
   while (streamingText.value.length < streamFull.value.length) {
     await new Promise((resolve) => setTimeout(resolve, TYPE_INTERVAL))
   }
 }
+
+// 文字增长时把容器滚到底，保证光标始终可见
+const streamEl = ref<HTMLElement | null>(null)
+watch(streamingText, () => {
+  const el = streamEl.value
+  if (el) el.scrollTop = el.scrollHeight
+})
 
 const total = computed(() => session.value?.questions.length ?? 0) // 总题目数
 const current = computed(() => session.value?.questions[currentIndex.value]) // 当前题目
@@ -100,6 +128,7 @@ async function handleNext() {
     phase.value = 'summarizing'
     streamFull.value = ''
     streamingText.value = ''
+    streamDone.value = false
     startTyper()
 
     const avg = reviews.length
@@ -167,7 +196,7 @@ onBeforeUnmount(() =>{
           {{ phase === 'scoring' ? '正在逐题评分…' : 'AI 面试官正在写整场点评…' }}
         </p>
 
-        <div v-if="phase === 'summarizing'" class="stream-text">
+        <div v-if="phase === 'summarizing'" ref="streamEl" class="stream-text">
           {{ streamingText }}<span class="caret" />
         </div>
         <p v-else class="stream-hint">正在计算各题得分，随后给出整场点评</p>
@@ -305,12 +334,15 @@ textarea:focus {
 }
 
 .stream-text {
-  min-height: 48px;
+  min-height: 260px; /* 预留高度，文字增长时容器不跳动 */
+  max-height: 52vh;
+  overflow-y: auto;
   font-size: 14px;
   line-height: 1.9;
   color: #111827;
   white-space: pre-wrap;
   word-break: break-word;
+  scrollbar-width: thin;
 }
 
 /* 闪烁光标，提示仍在输出 */
