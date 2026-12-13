@@ -28,6 +28,12 @@ jobs:
       # vendor/mini-ui 已在仓库内，可直接安装
       - run: npm ci
 
+      # 诊断：确认密钥是否读到（只打印长度，不打印内容）
+      - name: Check secret
+        run: echo "VITE_DEEPSEEK_KEY length = ${#VITE_DEEPSEEK_KEY}"
+        env:
+          VITE_DEEPSEEK_KEY: ${{ secrets.VITE_DEEPSEEK_KEY }}
+
       # 密钥通过仓库 Secrets 注入构建产物（Vite 只读取 VITE_ 前缀的变量）
       - run: npm run build
         env:
