@@ -275,6 +275,9 @@ export async function summaryStream(
     })
     .join('\n\n')
 
+  // postStream 回调的是增量 delta，这里累加成全文再抛给调用方
+  let accumulated = ''
+
   return postStream(
     {
       model: 'deepseek-chat',
@@ -310,7 +313,10 @@ ${transcript}`,
       temperature: 0.7,
       max_tokens: 900,
     },
-    onDelta,
+    (delta) => {
+      accumulated += delta
+      onDelta(accumulated)
+    },
     signal,
   )
 }

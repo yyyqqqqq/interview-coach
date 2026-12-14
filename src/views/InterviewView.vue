@@ -19,6 +19,7 @@ const streamingText = ref('') // 当前屏幕上显示的文字
 
 // 匀速播放：接口再快也按固定速率吐字，避免"一瞬间刷满"
 const TYPE_INTERVAL = 26 // 毫秒/字，约 38 字/秒
+const MAX_STEP = 3 // 单帧最多推进的字数，防止大块 chunk 瞬间刷屏
 const streamDone = ref(false) // 接口是否已输出完毕
 let rafId: number | undefined
 
@@ -28,19 +29,25 @@ function startTyper() {
   let acc = 0
 
   const tick = (now: number) => {
-    acc += now - last
+    const dt = now - last
     last = now
 
-    // 按累计时间算应该显示到第几个字（一次可能推进多个字，减少重排次数）
-    const step = Math.floor(acc / TYPE_INTERVAL)
-    if (step > 0 && streamingText.value.length < streamFull.value.length) {
-      const next = Math.min(streamFull.value.length, streamingText.value.length + step)
-      streamingText.value = streamFull.value.slice(0, next)
-      acc -= step * TYPE_INTERVAL
+    const pending = streamFull.value.length - streamingText.value.length
+    if (pending > 0) {
+      // 只有真的有字要播时才累计时间
+      acc += dt
+      const step = Math.min(Math.floor(acc / TYPE_INTERVAL), pending, MAX_STEP)
+      if (step > 0) {
+        streamingText.value = streamFull.value.slice(0, streamingText.value.length + step)
+        acc -= step * TYPE_INTERVAL
+      }
+    } else {
+      // 没字可播时清零，否则下一批 chunk 到达会一次性暴冲
+      acc = 0
     }
 
-    // 未播完，或接口还没结束，就继续下一帧
-    if (streamingText.value.length < streamFull.value.length || !streamDone.value) {
+    const stillPending = streamingText.value.length < streamFull.value.length
+    if (stillPending || !streamDone.value) {
       rafId = requestAnimationFrame(tick)
     } else {
       rafId = undefined
@@ -60,7 +67,8 @@ function stopTyper() {
 // 等播放追上接收（避免流已结束但文字还没打完就跳页）
 async function waitTyperDone() {
   streamDone.value = true
-  while (streamingText.value.length < streamFull.value.length) {
+  const deadline = Date.now() + 60000 // 保险：最多等 60 秒
+  while (streamingText.value.length < streamFull.value.length && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, TYPE_INTERVAL))
   }
 }
