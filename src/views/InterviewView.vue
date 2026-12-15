@@ -24,22 +24,22 @@ const streamDone = ref(false) // 接口是否已输出完毕
 let rafId: number | undefined
 
 function startTyper() {
-  stopTyper()
-  let last = performance.now()
-  let acc = 0
-
+  stopTyper() //先把上一轮还在跑的 raf 动画停掉，防止多个打字循环同时跑、文字错乱。
+  let last = performance.now() //高精度时间戳
+  let acc = 0 //时间累加器
+ 
   const tick = (now: number) => {
-    const dt = now - last
-    last = now
+    const dt = now - last //距离上一帧过去了多少毫秒
+    last = now //更新last
 
-    const pending = streamFull.value.length - streamingText.value.length
+    const pending = streamFull.value.length - streamingText.value.length //还有多少字符等着打出来
     if (pending > 0) {
       // 只有真的有字要播时才累计时间
       acc += dt
-      const step = Math.min(Math.floor(acc / TYPE_INTERVAL), pending, MAX_STEP)
-      if (step > 0) {
+      const step = Math.min(Math.floor(acc / TYPE_INTERVAL), pending, MAX_STEP) //// 三重限制：按攒的时间算该出几个 / 不超支 / 一帧最多 3 个
+      if (step > 0) { //本轮要吐出 step 个字符
         streamingText.value = streamFull.value.slice(0, streamingText.value.length + step)
-        acc -= step * TYPE_INTERVAL
+        acc -= step * TYPE_INTERVAL //扣除本次消耗掉的时间，剩下的时间留给下一轮
       }
     } else {
       // 没字可播时清零，否则下一批 chunk 到达会一次性暴冲
@@ -47,7 +47,8 @@ function startTyper() {
     }
 
     const stillPending = streamingText.value.length < streamFull.value.length
-    if (stillPending || !streamDone.value) {
+    // 还有字符要吐出来，或者接口还没结束，就继续开启下一帧动画
+    if (stillPending || !streamDone.value) { 
       rafId = requestAnimationFrame(tick)
     } else {
       rafId = undefined

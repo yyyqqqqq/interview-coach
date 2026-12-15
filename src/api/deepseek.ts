@@ -93,27 +93,26 @@ async function postStream(
     signal,
   })
 
-  if (!res.ok) {
-    throw new Error(`AI 接口 ${res.status}：${await res.text()}`)
-  }
-  if (!res.body) {
-    throw new Error('当前浏览器不支持流式响应')
-  }
+  if (!res.ok) throw new Error(`AI 接口 ${res.status}：${await res.text()}`) //HTTP状态码非2xx（请求失败），抛出异常，附带状态码和后端返回的报错信息
+  
+  if (!res.body) throw new Error('当前浏览器不支持流式响应') //没有响应流，浏览器不支持流式读取
+    
+  
 
-  const reader = res.body.getReader()
-  const decoder = new TextDecoder()
-  let buffer = ''
-  let full = ''
+  const reader = res.body.getReader() //`getReader()` 把可读流上锁，拿到读取器，配合 while 循环逐块消费流式数据，实现大模型打字效果。
+  const decoder = new TextDecoder() //TextDecoder 将二进制字节流转为文本
+  let buffer = '' // 临时缓冲区，存放还没凑成一条完整 SSE 消息的零碎字符串
+  let full = '' // 保存拼接好的全部完整文本
 
   while (true) {
     const { done, value } = await reader.read()
-    if (done) break
+    if (done) break //done 为 true 时，表示读取器读取到文件末尾，循环结束 为false时，还未结束流式
 
-    buffer += decoder.decode(value, { stream: true })
+    buffer += decoder.decode(value, { stream: true }) //将二进制字节流转为文本，拼接缓冲区
 
     // SSE 以行分隔，最后一行可能不完整，留到下一轮
-    const lines = buffer.split('\n')
-    buffer = lines.pop() ?? ''
+    const lines = buffer.split('\n') //将缓冲区按行分割，得到所有行
+    buffer = lines.pop() ?? '' //将最后一行作为缓冲区，其他行拼接成 full
 
     for (const raw of lines) {
       const line = raw.trim()
@@ -123,8 +122,8 @@ async function postStream(
       if (payload === '[DONE]') return full
 
       try {
-        const json = JSON.parse(payload)
-        const delta = json?.choices?.[0]?.delta?.content
+        const json = JSON.parse(payload) //将 JSON 字符串解析为js对象
+        const delta = json?.choices?.[0]?.delta?.content //从js对象中提取 delta 字段，即大模型打字的内容
         if (delta) {
           full += delta
           onDelta?.(delta)
